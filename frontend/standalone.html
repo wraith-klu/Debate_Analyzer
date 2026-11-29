@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Debate Analyzer — Live AI Dashboard</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React 18 & Babel for JSX -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Vis-Network for Dynamic Argument Graph -->
+    <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    <style>
+        @keyframes pulse-subtle { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+        .pulse-subtle { animation: pulse-subtle 2s infinite ease-in-out; }
+        @keyframes slide-in { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        .slide-in { animation: slide-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #0f172a; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // SVG Radar Chart Component for Debate Rubrics
+        function RubricRadarChart({ rubric }) {
+            if (!rubric) return null;
+            const size = 180;
+            const center = size / 2;
+            const radius = 60;
+            const categories = [
+                { name: "Clarity", val: rubric.clarity.score },
+                { name: "Evidence", val: rubric.evidence.score },
+                { name: "Logic", val: rubric.logic.score },
+                { name: "Rebuttal", val: rubric.rebuttal.score }
+            ];
+
+            const angles = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2];
+            const points = categories.map((c, i) => {
+                const r = (c.val / 5) * radius;
+                const x = center + r * Math.sin(angles[i]);
+                const y = center - r * Math.cos(angles[i]);
+                return `${x},${y}`;
+            }).join(" ");
+
+            return (
+                <div className="flex flex-col items-center">
+                    <svg width={size} height={size} className="overflow-visible">
+                        {/* Background Web Rings */}
+                        {[1, 2, 3, 4, 5].map(step => (
+                            <polygon
+                                key={step}
+                                points={angles.map(a => `${center + (step/5)*radius*Math.sin(a)},${center - (step/5)*radius*Math.cos(a)}`).join(" ")}
+                                fill="none"
+                                stroke="#334155"
+                                strokeDasharray="2 2"
+                                strokeWidth="0.8"
+                            />
+                        ))}
+                        {/* Axis lines */}
+                        {angles.map((a, i) => (
+                            <line
+                                key={i}
+                                x1={center} y1={center}
+                                x2={center + radius * Math.sin(a)}
+                                y2={center - radius * Math.cos(a)}
+                                stroke="#475569" strokeWidth="1"
+                            />
+                        ))}
+                        {/* Data Polygon */}
+                        <polygon
+                            points={points}
+                            fill={rubric.speaker_id === 'debater_1' ? "rgba(59, 130, 246, 0.4)" : "rgba(168, 85, 247, 0.4)"}
+                            stroke={rubric.speaker_id === 'debater_1' ? "#3b82f6" : "#a855f7"}
+                            strokeWidth="2"
+                        />
+                        {/* Labels */}
+                        <text x={center} y={center - radius - 8} textAnchor="middle" fill="#94a3b8" fontSize="10" fontWeight="bold">Clarity ({rubric.clarity.score})</text>
+                        <text x={center + radius + 10} y={center + 3} textAnchor="start" fill="#94a3b8" fontSize="10" fontWeight="bold">Evidence ({rubric.evidence.score})</text>
+                        <text x={center} y={center + radius + 15} textAnchor="middle" fill="#94a3b8" fontSize="10" fontWeight="bold">Logic ({rubric.logic.score})</text>
+                        <text x={center - radius - 10} y={center + 3} textAnchor="end" fill="#94a3b8" fontSize="10" fontWeight="bold">Rebuttal ({rubric.rebuttal.score})</text>
+                    </svg>
+                </div>
+            );
+        }
+
+        function DebateApp() {
+            const [connected, setConnected] = useState(false);
+            const [currentSpeaker, setCurrentSpeaker] = useState("debater_1");
+            const [talkTime, setTalkTime] = useState({ debater_1: 0, debater_2: 0 });
+            const [sentences, setSentences] = useState([]);
+            const [turnHistory, setTurnHistory] = useState([]);
+            const [claims, setClaims] = useState({ debater_1: [], debater_2: [] });
+            const [latestRubric, setLatestRubric] = useState(null);
+            const [activeTab, setActiveTab] = useState("transcript"); // transcript, graph, rubrics
+            const [toastAlerts, setToastAlerts] = useState([]);
+            const [isSimulating, setIsSimulating] = useState(false);
+
+            const transcriptEndRef = useRef(null);
+            const visNetworkContainer = useRef(null);
+            const networkInstance = useRef(null);
+
+            useEffect(() => {
+                const host = window.location.hostname || "localhost";
+                const port = window.location.port || "8000";
+                const wsUri = `ws://${host}:${port}/ws/dashboard`;
+
+                let ws = null;
+                function connect() {
+                    ws = new WebSocket(wsUri);
+                    ws.onopen = () => {
+                        console.log("WebSocket connected to Debate Analyzer");
+                        setConnected(true);
+                    };
+                    ws.onmessage = (event) => {
+                        const msg = JSON.parse(event.data);
+                        handleMessage(msg);
+                    };
+                    ws.onclose = () => {
+                        setConnected(false);
+                        setTimeout(connect, 2500);
+                    };
+                }
+                connect();
+
+                return () => { if (ws) ws.close(); };
+            }, []);
+
+            useEffect(() => {
+                transcriptEndRef.current?.scrollIntoView({ behavior: "smooth" });
+            }, [sentences]);
+
+            // Vis-Network Interactive Graph Renderer
+            useEffect(() => {
+                if (activeTab === "graph" && visNetworkContainer.current) {
+                    const nodes = [];
+                    const edges = [];
+
+                    // Debater 1 claims
+                    (claims.debater_1 || []).forEach(c => {
+                        nodes.push({
+                            id: c.claim_id,
+                            label: `[D1] ${c.text.substring(0, 35)}...`,
+                            title: c.text,
+                            shape: "box",
+                            color: { background: "#1e3a8a", border: "#3b82f6", highlight: "#60a5fa" },
+                            font: { color: "#ffffff", size: 12, face: "sans-serif" }
+                        });
+                    });
+
+                    // Debater 2 claims
+                    (claims.debater_2 || []).forEach(c => {
+                        nodes.push({
+                            id: c.claim_id,
+                            label: `[D2] ${c.text.substring(0, 35)}...`,
+                            title: c.text,
+                            shape: "box",
+                            color: { background: "#581c87", border: "#a855f7", highlight: "#c084fc" },
+                            font: { color: "#ffffff", size: 12, face: "sans-serif" }
+                        });
+                    });
+
+                    // Collect inter-claim links from sentences
+                    sentences.forEach(s => {
+                        if (s.links && s.links.length > 0) {
+                            s.links.forEach(l => {
+                                edges.push({
+                                    from: l.source_claim_id,
+                                    to: l.target_claim_id,
+                                    label: l.relation,
+                                    color: l.relation === "ATTACK" ? { color: "#ef4444", highlight: "#f87171" } : { color: "#10b981", highlight: "#34d399" },
+                                    dashes: l.relation === "ATTACK",
+                                    arrows: "to",
+                                    font: { color: l.relation === "ATTACK" ? "#fca5a5" : "#86efac", size: 10, align: "middle" }
+                                });
+                            });
+                        }
+                    });
+
+                    const data = {
+                        nodes: new vis.DataSet(nodes),
+                        edges: new vis.DataSet(edges)
+                    };
+                    const options = {
+                        physics: {
+                            solver: "forceAtlas2Based",
+                            forceAtlas2Based: { gravitationalConstant: -50, centralGravity: 0.01, springLength: 100 }
+                        },
+                        interaction: { hover: true, tooltipDelay: 100 }
+                    };
+
+                    networkInstance.current = new vis.Network(visNetworkContainer.current, data, options);
+                }
+            }, [activeTab, claims, sentences]);
+
+            const handleMessage = (msg) => {
+                if (msg.type === "debate_state_sync") {
+                    const p = msg.payload;
+                    setCurrentSpeaker(p.current_speaker);
+                    setTalkTime(p.talk_time || { debater_1: 0, debater_2: 0 });
+                    if (p.recent_sentences) setSentences(p.recent_sentences);
+                    if (p.turn_history) setTurnHistory(p.turn_history);
+                    if (p.claims) setClaims(p.claims);
+                } else if (msg.type === "sentence_analyzed") {
+                    setSentences(prev => [...prev, msg.payload]);
+                    setCurrentSpeaker(msg.payload.speaker_id);
+                    
+                    // Trigger Fallacy Toast Alert if fallacy is detected
+                    if (msg.payload.fallacy && msg.payload.fallacy.has_fallacy) {
+                        const newToast = {
+                            id: Date.now(),
+                            speaker: msg.payload.speaker_id,
+                            fallacy: msg.payload.fallacy.fallacy_type,
+                            text: msg.payload.text
+                        };
+                        setToastAlerts(prev => [...prev, newToast]);
+                        setTimeout(() => {
+                            setToastAlerts(prev => prev.filter(t => t.id !== newToast.id));
+                        }, 5000);
+                    }
+                    
+                    // Update claim registries in real time
+                    if (msg.payload.component.label === "Claim") {
+                        setClaims(prev => ({
+                            ...prev,
+                            [msg.payload.speaker_id]: [
+                                ...(prev[msg.payload.speaker_id] || []),
+                                { claim_id: msg.payload.sentence_id, text: msg.payload.text }
+                            ]
+                        }));
+                    }
+                } else if (msg.type === "rubric_ready") {
+                    setLatestRubric(msg.payload);
+                } else if (msg.type === "turn_ended") {
+                    setTurnHistory(prev => [...prev, msg.payload]);
+                }
+            };
+
+            const triggerMockSimulation = async () => {
+                setIsSimulating(true);
+                const host = window.location.hostname || "localhost";
+                const port = window.location.port || "8000";
+                try {
+                    await fetch(`http://${host}:${port}/api/debate/mock/stream`, { method: "POST" });
+                } catch (e) {
+                    console.error(e);
+                } finally {
+                    setTimeout(() => setIsSimulating(false), 12000);
+                }
+            };
+
+            const triggerManualTurnEnd = async () => {
+                const host = window.location.hostname || "localhost";
+                const port = window.location.port || "8000";
+                await fetch(`http://${host}:${port}/api/debate/turn/end?speaker_id=${currentSpeaker}`, { method: "POST" });
+            };
+
+            const resetDebate = async () => {
+                const host = window.location.hostname || "localhost";
+                const port = window.location.port || "8000";
+                await fetch(`http://${host}:${port}/api/debate/reset`, { method: "POST" });
+                setSentences([]);
+                setTurnHistory([]);
+                setClaims({ debater_1: [], debater_2: [] });
+                setLatestRubric(null);
+            };
+
+            const formatTime = (secs) => {
+                const m = Math.floor(secs / 60);
+                const s = Math.floor(secs % 60);
+                return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+            };
+
+            return (
+                <div className="flex flex-col h-screen overflow-hidden relative">
+                    {/* Floating Fallacy Toast Container */}
+                    <div className="absolute top-16 right-6 z-50 space-y-2 pointer-events-none">
+                        {toastAlerts.map(toast => (
+                            <div key={toast.id} className="slide-in bg-rose-950/95 border border-rose-500/80 text-rose-100 rounded-xl p-3.5 shadow-2xl max-w-sm flex items-start gap-3 backdrop-blur-md">
+                                <span className="text-xl">⚠️</span>
+                                <div>
+                                    <div className="text-xs font-bold uppercase tracking-wider text-rose-400">
+                                        Fallacy Alert: {toast.fallacy}
+                                    </div>
+                                    <div className="text-[11px] text-rose-200 mt-0.5 line-clamp-2">
+                                        "{toast.text}"
+                                    </div>
+                                    <div className="text-[9px] text-rose-400/80 mt-1 uppercase font-semibold">
+                                        Flagged in {toast.speaker === 'debater_1' ? 'Debater 1' : 'Debater 2'} Turn
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+
+                    {/* Top Navigation Bar */}
+                    <header className="bg-slate-900 border-b border-slate-800 px-6 py-3 flex items-center justify-between shrink-0">
+                        <div className="flex items-center gap-3">
+                            <div className="bg-blue-600/20 text-blue-400 p-2 rounded-xl border border-blue-500/30 text-lg">
+                                ⚖️
+                            </div>
+                            <div>
+                                <h1 className="text-sm font-bold text-white tracking-tight flex items-center gap-2">
+                                    Debate Analyzer Live
+                                    <span className="text-[9px] uppercase font-bold tracking-widest px-2 py-0.5 rounded-full bg-blue-900/60 text-blue-300 border border-blue-700/50">Near-Real-Time</span>
+                                </h1>
+                                <p className="text-[11px] text-slate-400">Cascaded ONNX DeBERTa (14ms) + Streaming STT + Turn Rubrics</p>
+                            </div>
+                        </div>
+
+                        {/* Speaker Status, Run Demo & Controls */}
+                        <div className="flex items-center gap-4">
+                            {/* 1-Click Demo Launcher */}
+                            <button
+                                onClick={triggerMockSimulation}
+                                disabled={isSimulating}
+                                className="bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 text-white text-xs font-bold px-3.5 py-2 rounded-xl transition shadow-lg shadow-emerald-950/50 flex items-center gap-1.5">
+                                <span>{isSimulating ? '⏳' : '▶️'}</span>
+                                <span>{isSimulating ? 'Simulation Running...' : 'Run Live Demo Simulation'}</span>
+                            </button>
+
+                            {/* Active Debater Indicator */}
+                            <div className="flex items-center gap-3 bg-slate-950 px-3.5 py-1.5 rounded-xl border border-slate-800">
+                                <div className="text-right">
+                                    <div className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">Floor Control</div>
+                                    <div className={`text-xs font-bold ${currentSpeaker === 'debater_1' ? 'text-blue-400' : 'text-purple-400'}`}>
+                                        {currentSpeaker === 'debater_1' ? 'Debater 1 (Aff.)' : 'Debater 2 (Neg.)'}
+                                    </div>
+                                </div>
+                                <div className={`w-3 h-3 rounded-full ${connected ? (currentSpeaker === 'debater_1' ? 'bg-blue-500' : 'bg-purple-500') : 'bg-red-500'} pulse-subtle`}></div>
+                            </div>
+
+                            <button onClick={triggerManualTurnEnd} className="bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-600/40 text-xs font-semibold px-3 py-2 rounded-xl transition">
+                                🔔 End Turn
+                            </button>
+
+                            <button onClick={resetDebate} className="bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold px-3 py-2 rounded-xl transition">
+                                🔄 Reset
+                            </button>
+
+                            <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold ${connected ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-800' : 'bg-red-950/80 text-red-400 border border-red-800'}`}>
+                                <span className={`w-2 h-2 rounded-full ${connected ? 'bg-emerald-400' : 'bg-red-400'}`}></span>
+                                {connected ? 'Online' : 'Offline'}
+                            </div>
+                        </div>
+                    </header>
+
+                    {/* Main Workspace Layout */}
+                    <div className="flex-1 flex overflow-hidden">
+                        {/* Left Column: Live Multi-Speaker Transcript */}
+                        <div className="w-1/2 border-r border-slate-800 flex flex-col bg-slate-950/50">
+                            {/* Transcript Header with Running Talk Timers */}
+                            <div className="p-3.5 bg-slate-900/60 border-b border-slate-800 flex items-center justify-between">
+                                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                                    💬 Live Speech Transcript ({sentences.length} sentences)
+                                </h2>
+                                <div className="flex gap-4 text-xs font-mono">
+                                    <span className="text-blue-400 font-bold bg-blue-950/50 px-2 py-0.5 rounded border border-blue-900/50">D1: {formatTime(talkTime.debater_1)}</span>
+                                    <span className="text-purple-400 font-bold bg-purple-950/50 px-2 py-0.5 rounded border border-purple-900/50">D2: {formatTime(talkTime.debater_2)}</span>
+                                </div>
+                            </div>
+
+                            {/* Transcript Feed */}
+                            <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar">
+                                {sentences.length === 0 ? (
+                                    <div className="h-full flex flex-col items-center justify-center text-slate-500 text-xs space-y-2">
+                                        <div className="text-3xl">🎙️</div>
+                                        <div className="font-semibold text-slate-400">Waiting for debater audio stream...</div>
+                                        <div className="text-[11px] text-slate-600">Click <strong className="text-emerald-400 font-bold">"Run Live Demo Simulation"</strong> above or open <code className="bg-slate-900 px-1 py-0.5 rounded">debater_mic.html</code>.</div>
+                                    </div>
+                                ) : (
+                                    sentences.map((s, idx) => {
+                                        const isD1 = s.speaker_id === "debater_1";
+                                        return (
+                                            <div key={idx} className={`flex flex-col ${isD1 ? 'items-start' : 'items-end'}`}>
+                                                <div className="text-[10px] uppercase font-bold text-slate-400 mb-1 flex items-center gap-1.5">
+                                                    <span className={isD1 ? 'text-blue-400' : 'text-purple-400'}>
+                                                        {isD1 ? 'Debater 1 (Aff.)' : 'Debater 2 (Neg.)'}
+                                                    </span>
+                                                    <span className="text-slate-600 font-mono text-[9px]">{new Date(s.timestamp * 1000).toLocaleTimeString()}</span>
+                                                </div>
+                                                <div className={`max-w-[88%] rounded-2xl p-3.5 text-xs leading-relaxed border shadow-lg ${
+                                                    isD1 
+                                                        ? 'bg-blue-950/40 border-blue-900/50 text-blue-100 rounded-tl-sm' 
+                                                        : 'bg-purple-950/40 border-purple-900/50 text-purple-100 rounded-tr-sm'
+                                                }`}>
+                                                    <p className="mb-2.5 text-slate-100">{s.text}</p>
+                                                    <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-slate-800/80">
+                                                        {/* Argument Component Tag */}
+                                                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                                            s.component.label === 'Claim' 
+                                                                ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' 
+                                                                : s.component.label === 'Premise'
+                                                                ? 'bg-cyan-950 text-cyan-400 border border-cyan-800'
+                                                                : 'bg-slate-800 text-slate-400'
+                                                        }`}>
+                                                            {s.component.label}
+                                                        </span>
+
+                                                        {/* Fallacy Tag */}
+                                                        {s.fallacy && s.fallacy.has_fallacy && (
+                                                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-950 text-rose-300 border border-rose-800 flex items-center gap-1">
+                                                                ⚠️ {s.fallacy.fallacy_type}
+                                                            </span>
+                                                        )}
+
+                                                        {/* NLI Attack/Support Links */}
+                                                        {s.links && s.links.map((link, lidx) => (
+                                                            <span key={lidx} className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                                                link.relation === 'ATTACK' 
+                                                                    ? 'bg-red-950 text-red-300 border border-red-800' 
+                                                                    : 'bg-green-950 text-green-300 border border-green-800'
+                                                            }`}>
+                                                                ⚡ {link.relation} vs Claim {link.target_claim_id}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })
+                                )}
+                                <div ref={transcriptEndRef} />
+                            </div>
+                        </div>
+
+                        {/* Right Column: Argument Graph & Rubric Scorecards */}
+                        <div className="w-1/2 flex flex-col bg-slate-900/20">
+                            {/* Tab Switcher */}
+                            <div className="flex border-b border-slate-800 bg-slate-900/60 p-2 gap-2">
+                                <button 
+                                    onClick={() => setActiveTab("transcript")}
+                                    className={`px-4 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${activeTab === 'transcript' ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/40' : 'text-slate-400 hover:text-white'}`}>
+                                    📊 Scorecards & Radar
+                                </button>
+                                <button 
+                                    onClick={() => setActiveTab("graph")}
+                                    className={`px-4 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${activeTab === 'graph' ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/40' : 'text-slate-400 hover:text-white'}`}>
+                                    🕸️ Interactive Argument Graph
+                                </button>
+                            </div>
+
+                            {/* Tab Content: Turn Rubrics & Radar Chart */}
+                            {activeTab === "transcript" && (
+                                <div className="flex-1 overflow-y-auto p-4 custom-scrollbar space-y-4">
+                                    {latestRubric ? (
+                                        <div className="bg-slate-900 rounded-2xl p-4 border border-slate-800 shadow-xl space-y-4">
+                                            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                                                <div>
+                                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Latest Turn Evaluation</span>
+                                                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                                                        {latestRubric.speaker_id === 'debater_1' ? 'Debater 1 (Affirmative)' : 'Debater 2 (Negative)'}
+                                                    </h3>
+                                                </div>
+                                                <div className="text-right">
+                                                    <div className="text-[10px] uppercase font-bold text-slate-400">Composite Score</div>
+                                                    <div className="text-2xl font-black text-amber-400">{latestRubric.total_score}<span className="text-xs text-slate-500 font-semibold">/20</span></div>
+                                                </div>
+                                            </div>
+
+                                            {/* Radar Polygon Visualizer */}
+                                            <div className="bg-slate-950 rounded-xl p-3 border border-slate-800 flex justify-center">
+                                                <RubricRadarChart rubric={latestRubric} />
+                                            </div>
+
+                                            {/* 4 Rubric Metric Gauges */}
+                                            <div className="grid grid-cols-2 gap-2.5">
+                                                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
+                                                    <div className="flex justify-between items-center mb-1">
+                                                        <span className="text-xs font-bold text-slate-300">Clarity</span>
+                                                        <span className="text-xs font-bold text-blue-400">{latestRubric.clarity.score}/5</span>
+                                                    </div>
+                                                    <p className="text-[11px] text-slate-400">{latestRubric.clarity.feedback}</p>
+                                                </div>
+                                                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
+                                                    <div className="flex justify-between items-center mb-1">
+                                                        <span className="text-xs font-bold text-slate-300">Evidence</span>
+                                                        <span className="text-xs font-bold text-emerald-400">{latestRubric.evidence.score}/5</span>
+                                                    </div>
+                                                    <p className="text-[11px] text-slate-400">{latestRubric.evidence.feedback}</p>
+                                                </div>
+                                                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
+                                                    <div className="flex justify-between items-center mb-1">
+                                                        <span className="text-xs font-bold text-slate-300">Logic</span>
+                                                        <span className="text-xs font-bold text-cyan-400">{latestRubric.logic.score}/5</span>
+                                                    </div>
+                                                    <p className="text-[11px] text-slate-400">{latestRubric.logic.feedback}</p>
+                                                </div>
+                                                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
+                                                    <div className="flex justify-between items-center mb-1">
+                                                        <span className="text-xs font-bold text-slate-300">Rebuttal</span>
+                                                        <span className="text-xs font-bold text-purple-400">{latestRubric.rebuttal.score}/5</span>
+                                                    </div>
+                                                    <p className="text-[11px] text-slate-400">{latestRubric.rebuttal.feedback}</p>
+                                                </div>
+                                            </div>
+
+                                            {/* Strategic Vulnerabilities */}
+                                            {latestRubric.key_vulnerabilities && latestRubric.key_vulnerabilities.length > 0 && (
+                                                <div className="bg-rose-950/20 border border-rose-900/40 rounded-xl p-3">
+                                                    <div className="text-[10px] uppercase font-bold text-rose-400 mb-1">Tactical Vulnerabilities Identified</div>
+                                                    <ul className="text-xs text-rose-200 list-disc list-inside space-y-1">
+                                                        {latestRubric.key_vulnerabilities.map((v, vidx) => (
+                                                            <li key={vidx}>{v}</li>
+                                                        ))}
+                                                    </ul>
+                                                </div>
+                                            )}
+                                        </div>
+                                    ) : (
+                                        <div className="h-64 flex flex-col items-center justify-center text-slate-500 text-xs space-y-2">
+                                            <div className="text-3xl">⏱️</div>
+                                            <div>No turn evaluations yet. Rubrics compute immediately when each speaker turn concludes.</div>
+                                        </div>
+                                    )}
+
+                                    {/* Turn History Table */}
+                                    {turnHistory.length > 0 && (
+                                        <div className="bg-slate-900 rounded-2xl p-4 border border-slate-800">
+                                            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2.5">Turn Scores Ledger</h4>
+                                            <div className="space-y-1.5">
+                                                {turnHistory.map((t, tidx) => (
+                                                    <div key={tidx} className="flex items-center justify-between text-xs bg-slate-950 p-2.5 rounded-xl border border-slate-800">
+                                                        <span className={`font-bold ${t.speaker_id === 'debater_1' ? 'text-blue-400' : 'text-purple-400'}`}>
+                                                            {t.speaker_id === 'debater_1' ? 'D1 (Aff.)' : 'D2 (Neg.)'}
+                                                        </span>
+                                                        <span className="text-slate-400">{t.duration_seconds}s</span>
+                                                        <span className="text-slate-300">{t.claims_count} Claims, {t.premises_count} Premises</span>
+                                                        <span className="font-bold text-amber-400">{t.evaluation?.total_score || '-'}/20</span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* Tab Content: Dynamic Interactive Argument Graph */}
+                            {activeTab === "graph" && (
+                                <div className="flex-1 flex flex-col p-4 space-y-3">
+                                    <div className="bg-slate-900 rounded-2xl p-4 border border-slate-800 flex-1 flex flex-col">
+                                        <div className="flex items-center justify-between border-b border-slate-800 pb-2 mb-2">
+                                            <div>
+                                                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200">Interactive Attack / Support Graph</h3>
+                                                <p className="text-[10px] text-slate-400">Physics-directed graph rendered via Vis-Network</p>
+                                            </div>
+                                            <div className="flex gap-3 text-[10px]">
+                                                <span className="flex items-center gap-1 text-blue-400"><span className="w-2.5 h-2.5 rounded bg-blue-600"></span> D1 Claims</span>
+                                                <span className="flex items-center gap-1 text-purple-400"><span className="w-2.5 h-2.5 rounded bg-purple-600"></span> D2 Claims</span>
+                                                <span className="flex items-center gap-1 text-red-400"><span className="w-3 h-0.5 bg-red-500"></span> Attack Edge</span>
+                                            </div>
+                                        </div>
+                                        <div ref={visNetworkContainer} className="flex-1 bg-slate-950 rounded-xl border border-slate-800/80 w-full min-h-[360px]"></div>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<DebateApp />);
+    </script>
+</body>
+</html>

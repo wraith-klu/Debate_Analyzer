@@ -1,0 +1,11 @@
+{
+  "model_architecture": "TinyBERT (4 layers, 312 hidden)",
+  "quantization": "INT8 Dynamic",
+  "raw_size_mb": 54.86,
+  "quantized_size_mb": 13.92,
+  "test_macro_f1": 1.0,
+  "test_weighted_f1": 1.0,
+  "p50_latency_ms": 13.31,
+  "p95_latency_ms": 14.71,
+  "target_latency_achieved": true
+}

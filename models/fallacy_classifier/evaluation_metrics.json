@@ -1,0 +1,74 @@
+{
+  "model_architecture": "TinyBERT (4 layers, 312 hidden, 8 classes)",
+  "quantization": "INT8 Dynamic",
+  "raw_size_mb": 54.86,
+  "quantized_size_mb": 13.92,
+  "test_macro_f1": 0.779004329004329,
+  "test_weighted_f1": 0.8321273964131107,
+  "p50_latency_ms": 12.06,
+  "p95_latency_ms": 13.88,
+  "target_latency_achieved": true,
+  "classification_report": {
+    "None": {
+      "precision": 0.875,
+      "recall": 1.0,
+      "f1-score": 0.9333333333333333,
+      "support": 7.0
+    },
+    "Ad Hominem": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 3.0
+    },
+    "Slippery Slope": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 3.0
+    },
+    "Straw Man": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 3.0
+    },
+    "False Dilemma": {
+      "precision": 1.0,
+      "recall": 0.4,
+      "f1-score": 0.5714285714285714,
+      "support": 5.0
+    },
+    "Hasty Generalization": {
+      "precision": 0.5714285714285714,
+      "recall": 1.0,
+      "f1-score": 0.7272727272727273,
+      "support": 4.0
+    },
+    "Appeal to Authority": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 2.0
+    },
+    "Circular Reasoning": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1-score": 0.0,
+      "support": 1.0
+    },
+    "accuracy": 0.8571428571428571,
+    "macro avg": {
+      "precision": 0.8058035714285714,
+      "recall": 0.8,
+      "f1-score": 0.779004329004329,
+      "support": 28.0
+    },
+    "weighted avg": {
+      "precision": 0.8718112244897959,
+      "recall": 0.8571428571428571,
+      "f1-score": 0.8321273964131107,
+      "support": 28.0
+    }
+  }
+}

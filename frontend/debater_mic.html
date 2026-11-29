@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Debater Live Audio Streamer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .pulse { animation: pulse-dot 1.5s infinite; }
+        @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex items-center justify-center p-4">
+    <div class="max-w-md w-full bg-slate-800 rounded-2xl p-6 shadow-2xl border border-slate-700">
+        <!-- Header -->
+        <div class="flex items-center justify-between mb-6">
+            <div>
+                <h1 class="text-xl font-bold text-white flex items-center gap-2">
+                    🎙️ Debater Mic Client
+                </h1>
+                <p class="text-xs text-slate-400">16kHz PCM Streamer for Debate Analyzer</p>
+            </div>
+            <div id="statusPill" class="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-red-950 text-red-400 border border-red-800">
+                <span class="w-2 h-2 rounded-full bg-red-500"></span>
+                <span id="statusText">Disconnected</span>
+            </div>
+        </div>
+
+        <!-- Speaker Selection -->
+        <div class="mb-5">
+            <label class="block text-xs font-semibold uppercase text-slate-400 mb-2">Select Your Debater Identity</label>
+            <div class="grid grid-cols-2 gap-3">
+                <button id="btnDebater1" onclick="selectSpeaker('debater_1')" class="py-2.5 px-3 rounded-xl border border-blue-500 bg-blue-950/60 text-blue-300 font-semibold text-sm transition">
+                    Debater 1 (Aff.)
+                </button>
+                <button id="btnDebater2" onclick="selectSpeaker('debater_2')" class="py-2.5 px-3 rounded-xl border border-slate-700 bg-slate-800/80 text-slate-400 font-semibold text-sm hover:border-slate-500 transition">
+                    Debater 2 (Neg.)
+                </button>
+            </div>
+        </div>
+
+        <!-- Audio VU Meter Canvas -->
+        <div class="mb-6 bg-slate-950 rounded-xl p-3 border border-slate-800">
+            <div class="flex justify-between text-xs text-slate-400 mb-1">
+                <span>Microphone Input Level</span>
+                <span id="dbLevel">-inf dB</span>
+            </div>
+            <canvas id="vuCanvas" width="380" height="40" class="w-full h-10 rounded bg-slate-900"></canvas>
+        </div>
+
+        <!-- Action Controls -->
+        <div class="space-y-3">
+            <button id="btnMicToggle" onclick="toggleStreaming()" class="w-full py-3.5 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white transition shadow-lg shadow-emerald-950/50">
+                <span id="btnIcon">▶️</span>
+                <span id="btnText">Start Microphone Stream</span>
+            </button>
+            <button id="btnEndTurn" onclick="endTurn()" disabled class="w-full py-2.5 px-4 rounded-xl font-semibold text-sm bg-amber-600/20 text-amber-400 border border-amber-600/40 hover:bg-amber-600/30 transition disabled:opacity-40 disabled:cursor-not-allowed">
+                🔔 Signal Turn End & Trigger Scoring
+            </button>
+        </div>
+
+        <!-- Live Diagnostics -->
+        <div class="mt-6 pt-4 border-t border-slate-700/60 text-xs text-slate-400 space-y-1">
+            <div class="flex justify-between">
+                <span>Server Endpoint:</span>
+                <span id="wsUrl" class="font-mono text-slate-300">ws://localhost:8000/ws/audio/debater_1</span>
+            </div>
+            <div class="flex justify-between">
+                <span>Packets Transmitted:</span>
+                <span id="packetCount" class="font-mono text-slate-300">0 chunks</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentSpeaker = "debater_1";
+        let isStreaming = false;
+        let websocket = null;
+        let audioContext = null;
+        let mediaStream = null;
+        let scriptProcessor = null;
+        let packetCounter = 0;
+        let animationFrame = null;
+        let analyser = null;
+
+        function selectSpeaker(speaker) {
+            if (isStreaming) {
+                alert("Please stop streaming before changing debater identity.");
+                return;
+            }
+            currentSpeaker = speaker;
+            document.getElementById("btnDebater1").className = speaker === "debater_1" 
+                ? "py-2.5 px-3 rounded-xl border border-blue-500 bg-blue-950/60 text-blue-300 font-semibold text-sm transition"
+                : "py-2.5 px-3 rounded-xl border border-slate-700 bg-slate-800/80 text-slate-400 font-semibold text-sm hover:border-slate-500 transition";
+            
+            document.getElementById("btnDebater2").className = speaker === "debater_2" 
+                ? "py-2.5 px-3 rounded-xl border border-purple-500 bg-purple-950/60 text-purple-300 font-semibold text-sm transition"
+                : "py-2.5 px-3 rounded-xl border border-slate-700 bg-slate-800/80 text-slate-400 font-semibold text-sm hover:border-slate-500 transition";
+
+            document.getElementById("wsUrl").innerText = `ws://${window.location.hostname || 'localhost'}:8000/ws/audio/${currentSpeaker}`;
+        }
+
+        async function toggleStreaming() {
+            if (!isStreaming) {
+                await startStreaming();
+            } else {
+                stopStreaming();
+            }
+        }
+
+        async function startStreaming() {
+            try {
+                const host = window.location.hostname || "localhost";
+                const port = window.location.port || "8000";
+                const wsUri = `ws://${host}:${port}/ws/audio/${currentSpeaker}`;
+                
+                websocket = new WebSocket(wsUri);
+                websocket.binaryType = "arraybuffer";
+
+                websocket.onopen = async () => {
+                    updateStatus(true);
+                    await initAudio();
+                    isStreaming = true;
+                    document.getElementById("btnMicToggle").className = "w-full py-3.5 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 bg-red-600 hover:bg-red-500 text-white transition shadow-lg shadow-red-950/50";
+                    document.getElementById("btnText").innerText = "Stop Microphone Stream";
+                    document.getElementById("btnIcon").innerText = "⏹️";
+                    document.getElementById("btnEndTurn").disabled = false;
+                };
+
+                websocket.onclose = () => {
+                    stopStreaming();
+                    updateStatus(false);
+                };
+
+                websocket.onerror = (e) => {
+                    console.error("WebSocket error:", e);
+                    stopStreaming();
+                    updateStatus(false);
+                };
+            } catch (err) {
+                alert("Microphone permission denied or audio device unavailable: " + err.message);
+                updateStatus(false);
+            }
+        }
+
+        async function initAudio() {
+            mediaStream = await navigator.mediaDevices.getUserMedia({ audio: { sampleRate: 16000, channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+            audioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+            
+            const source = audioContext.createMediaStreamSource(mediaStream);
+            analyser = audioContext.createAnalyser();
+            analyser.fftSize = 256;
+            source.connect(analyser);
+
+            // Buffer size 4096 = ~256ms chunk at 16kHz
+            scriptProcessor = audioContext.createScriptProcessor(4096, 1, 1);
+            source.connect(scriptProcessor);
+            scriptProcessor.connect(audioContext.destination);
+
+            scriptProcessor.onaudioprocess = (event) => {
+                if (!isStreaming || !websocket || websocket.readyState !== WebSocket.OPEN) return;
+                const inputFloat32 = event.inputBuffer.getChannelData(0);
+                // Convert float32 [-1.0, 1.0] to 16-bit PCM Int16
+                const pcm16 = new Int16Array(inputFloat32.length);
+                for (let i = 0; i < inputFloat32.length; i++) {
+                    let s = Math.max(-1, Math.min(1, inputFloat32[i]));
+                    pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+                }
+                websocket.send(pcm16.buffer);
+                packetCounter++;
+                document.getElementById("packetCount").innerText = `${packetCounter} chunks`;
+            };
+
+            drawVUMeter();
+        }
+
+        function drawVUMeter() {
+            const canvas = document.getElementById("vuCanvas");
+            const ctx = canvas.getContext("2d");
+            const dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+            function render() {
+                if (!isStreaming) return;
+                analyser.getByteFrequencyData(dataArray);
+                let sum = 0;
+                for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+                let avg = sum / dataArray.length;
+
+                ctx.fillStyle = "#0f172a";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                // Draw gradient VU bar
+                let barWidth = (avg / 255) * canvas.width;
+                let gradient = ctx.createLinearGradient(0, 0, canvas.width, 0);
+                gradient.addColorStop(0, "#10b981");
+                gradient.addColorStop(0.7, "#f59e0b");
+                gradient.addColorStop(1, "#ef4444");
+
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, barWidth, canvas.height);
+
+                let db = Math.round(20 * Math.log10(avg / 255));
+                document.getElementById("dbLevel").innerText = isFinite(db) ? `${db} dB` : "-inf dB";
+
+                animationFrame = requestAnimationFrame(render);
+            }
+            render();
+        }
+
+        function stopStreaming() {
+            isStreaming = false;
+            if (scriptProcessor) { scriptProcessor.disconnect(); scriptProcessor = null; }
+            if (audioContext) { audioContext.close(); audioContext = null; }
+            if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+            if (websocket) { websocket.close(); websocket = null; }
+            if (animationFrame) cancelAnimationFrame(animationFrame);
+
+            document.getElementById("btnMicToggle").className = "w-full py-3.5 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white transition shadow-lg shadow-emerald-950/50";
+            document.getElementById("btnText").innerText = "Start Microphone Stream";
+            document.getElementById("btnIcon").innerText = "▶️";
+            document.getElementById("btnEndTurn").disabled = true;
+            updateStatus(false);
+        }
+
+        async function endTurn() {
+            try {
+                const host = window.location.hostname || "localhost";
+                const port = window.location.port || "8000";
+                await fetch(`http://${host}:${port}/api/debate/turn/end?speaker_id=${currentSpeaker}`, { method: "POST" });
+            } catch (err) {
+                console.error("Turn end error:", err);
+            }
+        }
+
+        function updateStatus(connected) {
+            const pill = document.getElementById("statusPill");
+            const text = document.getElementById("statusText");
+            if (connected) {
+                pill.className = "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-950 text-emerald-400 border border-emerald-800";
+                text.innerText = "Live Streaming";
+            } else {
+                pill.className = "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-red-950 text-red-400 border border-red-800";
+                text.innerText = "Disconnected";
+            }
+        }
+    </script>
+</body>
+</html>

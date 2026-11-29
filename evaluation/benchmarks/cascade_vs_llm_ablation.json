@@ -1,0 +1,29 @@
+{
+  "debate_parameters": {
+    "total_turns": 20,
+    "total_sentences": 180,
+    "input_token_price_per_m": 0.075,
+    "output_token_price_per_m": 0.3
+  },
+  "cascade_architecture": {
+    "sentence_latency_ms": 45.0,
+    "turn_end_latency_ms": 850.0,
+    "total_input_tokens": 13000,
+    "total_output_tokens": 3600,
+    "total_tokens": 16600,
+    "total_cost_usd": 0.00205
+  },
+  "monolithic_llm_architecture": {
+    "sentence_latency_ms": 720.0,
+    "turn_end_latency_ms": 850.0,
+    "total_input_tokens": 76000,
+    "total_output_tokens": 19800,
+    "total_tokens": 95800,
+    "total_cost_usd": 0.01164
+  },
+  "comparison": {
+    "cost_reduction_factor": 5.7,
+    "cost_savings_percent": 82.3,
+    "sentence_speedup_factor": 16.0
+  }
+}

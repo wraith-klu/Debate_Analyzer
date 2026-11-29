@@ -1,0 +1,115 @@
+{
+  "timestamp": 1795527332.4057665,
+  "argument_component_baseline": {
+    "task": "Argument Component Classification (Zero-Shot Baseline)",
+    "sample_count": 36,
+    "macro_f1": 0.7426,
+    "weighted_f1": 0.7489,
+    "p50_latency_ms": 0.0,
+    "p95_latency_ms": 0.01,
+    "classification_report": {
+      "Neither": {
+        "precision": 0.5909090909090909,
+        "recall": 1.0,
+        "f1-score": 0.7428571428571429,
+        "support": 13.0
+      },
+      "Premise": {
+        "precision": 1.0,
+        "recall": 0.6923076923076923,
+        "f1-score": 0.8181818181818182,
+        "support": 13.0
+      },
+      "Claim": {
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1-score": 0.6666666666666666,
+        "support": 10.0
+      },
+      "accuracy": 0.75,
+      "macro avg": {
+        "precision": 0.8636363636363636,
+        "recall": 0.7307692307692308,
+        "f1-score": 0.7425685425685425,
+        "support": 36.0
+      },
+      "weighted avg": {
+        "precision": 0.8522727272727273,
+        "recall": 0.75,
+        "f1-score": 0.748893698893699,
+        "support": 36.0
+      }
+    }
+  },
+  "logical_fallacy_baseline": {
+    "task": "Logical Fallacy Detection (Zero-Shot Baseline)",
+    "sample_count": 28,
+    "macro_f1": 0.9219,
+    "weighted_f1": 0.9152,
+    "p50_latency_ms": 0.0,
+    "p95_latency_ms": 0.0,
+    "classification_report": {
+      "None": {
+        "precision": 0.7777777777777778,
+        "recall": 1.0,
+        "f1-score": 0.875,
+        "support": 7.0
+      },
+      "Ad Hominem": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 3.0
+      },
+      "Slippery Slope": {
+        "precision": 1.0,
+        "recall": 0.3333333333333333,
+        "f1-score": 0.5,
+        "support": 3.0
+      },
+      "Straw Man": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 3.0
+      },
+      "False Dilemma": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 5.0
+      },
+      "Hasty Generalization": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 4.0
+      },
+      "Appeal to Authority": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 2.0
+      },
+      "Circular Reasoning": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 1.0
+      },
+      "accuracy": 0.9285714285714286,
+      "macro avg": {
+        "precision": 0.9722222222222222,
+        "recall": 0.9166666666666666,
+        "f1-score": 0.921875,
+        "support": 28.0
+      },
+      "weighted avg": {
+        "precision": 0.9444444444444444,
+        "recall": 0.9285714285714286,
+        "f1-score": 0.9151785714285714,
+        "support": 28.0
+      }
+    }
+  }
+}

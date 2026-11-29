@@ -1,0 +1,60 @@
+{
+  "timestamp": 1795531270.5193992,
+  "profiles": [
+    {
+      "component": "Argument Classifier (ONNX INT8)",
+      "iterations": 60,
+      "mean_ms": 12.62,
+      "median_p50_ms": 12.64,
+      "p90_ms": 15.67,
+      "p95_ms": 15.98,
+      "p99_ms": 19.18,
+      "min_ms": 8.02,
+      "max_ms": 19.18
+    },
+    {
+      "component": "Fallacy Classifier (ONNX INT8)",
+      "iterations": 60,
+      "mean_ms": 13.82,
+      "median_p50_ms": 13.78,
+      "p90_ms": 16.87,
+      "p95_ms": 17.09,
+      "p99_ms": 17.66,
+      "min_ms": 9.03,
+      "max_ms": 17.66
+    },
+    {
+      "component": "NLI Cross-Encoder Relation Linker",
+      "iterations": 30,
+      "mean_ms": 174.18,
+      "median_p50_ms": 170.71,
+      "p90_ms": 208.4,
+      "p95_ms": 223.29,
+      "p99_ms": 240.54,
+      "min_ms": 138.06,
+      "max_ms": 240.54
+    },
+    {
+      "component": "Integrated Sentence Cascade (Arg + Fallacy + NLI)",
+      "iterations": 50,
+      "mean_ms": 255.44,
+      "median_p50_ms": 241.94,
+      "p90_ms": 361.01,
+      "p95_ms": 372.44,
+      "p99_ms": 469.26,
+      "min_ms": 157.47,
+      "max_ms": 469.26
+    },
+    {
+      "component": "Turn-End Rubric Scorer",
+      "iterations": 30,
+      "mean_ms": 1.87,
+      "median_p50_ms": 1.61,
+      "p90_ms": 3.04,
+      "p95_ms": 3.05,
+      "p99_ms": 3.51,
+      "min_ms": 0.85,
+      "max_ms": 3.51
+    }
+  ]
+}
