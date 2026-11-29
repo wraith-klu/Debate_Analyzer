@@ -4,6 +4,7 @@ import SentenceCard from './components/SentenceCard';
 import TurnPanel from './components/TurnPanel';
 import ScorecardRadar from './components/ScorecardRadar';
 import ArgumentGraph from './components/ArgumentGraph';
+import HardwareCheckPage from './components/HardwareCheckPage';
 import ThemeToggle from './components/ThemeToggle';
 import {
   IconBrand,
@@ -16,7 +17,8 @@ import {
 
 export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('debate_theme') || 'dark');
-  const [phase, setPhase] = useState('setup'); // 'setup' | 'debating' | 'summary'
+  const [phase, setPhase] = useState('setup'); // 'setup' | 'debating' | 'summary' | 'hardware'
+  const [previousPhase, setPreviousPhase] = useState('setup');
   const [connected, setConnected] = useState(false);
 
   const [topic, setTopic] = useState('');
@@ -282,6 +284,22 @@ export default function App() {
     return { a, b, verdict };
   }, [sentences, turnHistory, teamA, teamB]);
 
+  const openHardwareCheck = () => {
+    setPreviousPhase(phase);
+    setPhase('hardware');
+  };
+
+  if (phase === 'hardware') {
+    return (
+      <HardwareCheckPage
+        onBack={() => setPhase(previousPhase === 'hardware' ? 'setup' : previousPhase)}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        connected={connected}
+      />
+    );
+  }
+
   if (phase === 'setup') {
     return (
       <DebateSetupForm
@@ -291,6 +309,7 @@ export default function App() {
         isSimulating={isSimulating}
         theme={theme}
         onToggleTheme={toggleTheme}
+        onOpenHardware={openHardwareCheck}
       />
     );
   }
@@ -313,6 +332,14 @@ export default function App() {
             </div>
             <div className="flex items-center gap-2.5">
               <ThemeToggle theme={theme} onToggle={toggleTheme} />
+
+          <button
+            type="button"
+            onClick={openHardwareCheck}
+            className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-700 dark:text-slate-200 transition"
+          >
+            Hardware
+          </button>
               <button
                 type="button"
                 onClick={() => setPhase('debating')}
@@ -454,6 +481,14 @@ export default function App() {
           </span>
 
           <ThemeToggle theme={theme} onToggle={toggleTheme} />
+
+          <button
+            type="button"
+            onClick={openHardwareCheck}
+            className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-700 dark:text-slate-200 transition"
+          >
+            Hardware
+          </button>
 
           <button
             type="button"

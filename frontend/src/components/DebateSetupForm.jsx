@@ -13,7 +13,7 @@ const SAMPLE_MOTIONS = [
   'Social media platforms should be regulated as public utilities',
 ];
 
-export default function DebateSetupForm({ onDebateStarted, connected, onRunMock, isSimulating, theme, onToggleTheme }) {
+export default function DebateSetupForm({ onDebateStarted, connected, onRunMock, isSimulating, theme, onToggleTheme, onOpenHardware }) {
   const [topic, setTopic] = useState('');
   const [teamAName, setTeamAName] = useState('');
   const [teamASpeaker, setTeamASpeaker] = useState('');
@@ -105,6 +105,16 @@ export default function DebateSetupForm({ onDebateStarted, connected, onRunMock,
               >
                 <IconPlay className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                 {isSimulating ? 'Launching Demo...' : 'Try Live Demo'}
+              </button>
+            )}
+
+            {onOpenHardware && (
+              <button
+                type="button"
+                onClick={onOpenHardware}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 transition"
+              >
+                Hardware
               </button>
             )}
 

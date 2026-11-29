@@ -100,6 +100,101 @@ def healthcheck():
     }
 
 
+@app.get("/api/hardware/status")
+def hardware_status():
+    """
+    Read-only diagnostic endpoint reporting host CPU, RAM, disk, optional GPU,
+    and loaded AI service readiness without affecting active debate state.
+    """
+    import os
+    import platform
+    import shutil
+
+    # CPU info
+    cpu_cores = os.cpu_count() or 1
+    cpu_percent = None
+    ram_total_gb = None
+    ram_available_gb = None
+
+    try:
+        import psutil
+        cpu_percent = psutil.cpu_percent(interval=0.05)
+        vm = psutil.virtual_memory()
+        ram_total_gb = round(vm.total / (1024 ** 3), 2)
+        ram_available_gb = round(vm.available / (1024 ** 3), 2)
+    except Exception:
+        # Windows stdlib fallback for RAM
+        if platform.system() == "Windows":
+            try:
+                import ctypes
+
+                class MEMORYSTATUSEX(ctypes.Structure):
+                    _fields_ = [
+                        ("dwLength", ctypes.c_ulong),
+                        ("dwMemoryLoad", ctypes.c_ulong),
+                        ("ullTotalPhys", ctypes.c_ulonglong),
+                        ("ullAvailPhys", ctypes.c_ulonglong),
+                        ("ullTotalPageFile", ctypes.c_ulonglong),
+                        ("ullAvailPageFile", ctypes.c_ulonglong),
+                        ("ullTotalVirtual", ctypes.c_ulonglong),
+                        ("ullAvailVirtual", ctypes.c_ulonglong),
+                        ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+                    ]
+
+                stat = MEMORYSTATUSEX()
+                stat.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+                ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat))
+                ram_total_gb = round(stat.ullTotalPhys / (1024 ** 3), 2)
+                ram_available_gb = round(stat.ullAvailPhys / (1024 ** 3), 2)
+            except Exception:
+                pass
+
+    # Disk space on workspace drive
+    disk = shutil.disk_usage(str(Path(__file__).resolve().parent))
+    disk_free_gb = round(disk.free / (1024 ** 3), 2)
+    disk_total_gb = round(disk.total / (1024 ** 3), 2)
+
+    # Optional CUDA GPU check
+    gpu_available = False
+    gpu_name = None
+    try:
+        import torch
+        if torch.cuda.is_available():
+            gpu_available = True
+            gpu_name = torch.cuda.get_device_name(0)
+    except Exception:
+        pass
+
+    # Loaded AI services check (read-only)
+    from backend.app.services.audio_service import transcription_service
+    from backend.app.services.argument_service import argument_service
+    from backend.app.services.fallacy_service import fallacy_service
+    from backend.app.services.nli_service import nli_service
+    from backend.app.services.sentence_llm_service import sentence_llm_service
+
+    return {
+        "host": {
+            "os": f"{platform.system()} {platform.release()}",
+            "processor": platform.processor() or platform.machine(),
+            "cpu_cores": cpu_cores,
+            "cpu_percent": cpu_percent,
+            "ram_total_gb": ram_total_gb,
+            "ram_available_gb": ram_available_gb,
+            "disk_free_gb": disk_free_gb,
+            "disk_total_gb": disk_total_gb,
+            "gpu_available": gpu_available,
+            "gpu_name": gpu_name,
+        },
+        "engines": {
+            "whisper_asr": transcription_service.model is not None,
+            "argument_onnx": getattr(argument_service, "session", None) is not None or getattr(argument_service, "model", None) is not None,
+            "fallacy_onnx": getattr(fallacy_service, "session", None) is not None or getattr(fallacy_service, "model", None) is not None,
+            "nli_linker": getattr(nli_service, "model", None) is not None,
+            "gemini_api_configured": sentence_llm_service.client is not None,
+        },
+    }
+
+
 @app.get("/api/debate/state")
 def get_debate_state():
     """Returns full snapshot of active debate session."""
