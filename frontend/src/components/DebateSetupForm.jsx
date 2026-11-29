@@ -5,6 +5,7 @@
 import React, { useState } from 'react';
 import { IconBrand, IconSparkles, IconMic, IconPlay, IconAlert } from './Icons';
 import ThemeToggle from './ThemeToggle';
+import { apiUrl } from '../config';
 
 const SAMPLE_MOTIONS = [
   'Impact of AI on the global job market',
@@ -33,7 +34,7 @@ export default function DebateSetupForm({ onDebateStarted, connected, onRunMock,
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
-      const res = await fetch('/api/debate/setup', {
+      const res = await fetch(apiUrl('/api/debate/setup'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,

@@ -6,6 +6,7 @@ import ScorecardRadar from './components/ScorecardRadar';
 import ArgumentGraph from './components/ArgumentGraph';
 import HardwareCheckPage from './components/HardwareCheckPage';
 import ThemeToggle from './components/ThemeToggle';
+import { apiUrl, getWsUrl } from './config';
 import {
   IconBrand,
   IconSparkles,
@@ -55,9 +56,7 @@ export default function App() {
   const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
   useEffect(() => {
-    const host = window.location.hostname || 'localhost';
-    const port = '8000';
-    const wsUri = `ws://${host}:${port}/ws/dashboard`;
+    const wsUri = getWsUrl('/ws/dashboard');
 
     let reconnectTimer = null;
     function connect() {
@@ -179,7 +178,7 @@ export default function App() {
   const handleRunAnalysis = async () => {
     setIsAnalyzing(true);
     try {
-      const res = await fetch('/api/debate/analyze', { method: 'POST' });
+      const res = await fetch(apiUrl('/api/debate/analyze'), { method: 'POST' });
       if (res.ok) {
         const data = await res.json();
         if (data.full_analysis) {
@@ -198,7 +197,7 @@ export default function App() {
   const handleTriggerMock = async () => {
     setIsSimulating(true);
     try {
-      await fetch('/api/debate/mock/stream', { method: 'POST' });
+      await fetch(apiUrl('/api/debate/mock/stream'), { method: 'POST' });
       setPhase('debating');
     } catch (e) {
       console.error('Mock stream failed:', e);
@@ -209,7 +208,7 @@ export default function App() {
 
   const handleNewDebate = async () => {
     try {
-      await fetch('/api/debate/reset', { method: 'POST' });
+      await fetch(apiUrl('/api/debate/reset'), { method: 'POST' });
     } catch (e) {
       console.error('Reset failed:', e);
     }

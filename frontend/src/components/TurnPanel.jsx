@@ -4,6 +4,7 @@
  */
 import React, { useState, useEffect, useRef } from 'react';
 import { IconMic, IconCheck } from './Icons';
+import { getWsUrl } from '../config';
 
 export default function TurnPanel({ currentSpeaker, teamA, teamB, wsRef, talkTime }) {
   const [micActive, setMicActive] = useState(false);
@@ -25,8 +26,7 @@ export default function TurnPanel({ currentSpeaker, teamA, teamB, wsRef, talkTim
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const ctx = new AudioContext({ sampleRate: 16000 });
 
-      const host = window.location.hostname || 'localhost';
-      const audioWs = new WebSocket(`ws://${host}:8000/ws/audio/${currentSpeaker}`);
+      const audioWs = new WebSocket(getWsUrl(`/ws/audio/${currentSpeaker}`));
       audioWs.binaryType = 'arraybuffer';
 
       const source = ctx.createMediaStreamSource(stream);

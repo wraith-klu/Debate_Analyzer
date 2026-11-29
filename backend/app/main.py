@@ -187,8 +187,8 @@ def hardware_status():
         },
         "engines": {
             "whisper_asr": transcription_service.model is not None,
-            "argument_onnx": getattr(argument_service, "session", None) is not None or getattr(argument_service, "model", None) is not None,
-            "fallacy_onnx": getattr(fallacy_service, "session", None) is not None or getattr(fallacy_service, "model", None) is not None,
+            "argument_onnx": getattr(argument_service, "engine", None) is not None,
+            "fallacy_onnx": getattr(fallacy_service, "engine", None) is not None,
             "nli_linker": getattr(nli_service, "model", None) is not None,
             "gemini_api_configured": sentence_llm_service.client is not None,
         },

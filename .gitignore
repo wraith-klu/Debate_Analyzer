@@ -30,6 +30,8 @@ wandb/
 *.safetensors
 *.bin
 *.onnx
+# Allow quantized ONNX models needed at runtime
+!*_quantized.onnx
 
 # Data (Raw audio & large datasets)
 data/raw/*

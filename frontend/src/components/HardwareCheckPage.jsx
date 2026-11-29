@@ -7,6 +7,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { IconBrand, IconMic, IconCheck, IconAlert, IconShieldCheck } from './Icons';
 import ThemeToggle from './ThemeToggle';
+import { apiUrl } from '../config';
 
 function StatusBadge({ ok, labelOk = 'Connected', labelFail = 'Not Detected', optional = false }) {
   if (ok) {
@@ -74,7 +75,7 @@ export default function HardwareCheckPage({ onBack, theme, onToggleTheme, connec
     setError('');
     try {
       const t0 = performance.now();
-      const res = await fetch('/api/hardware/status');
+      const res = await fetch(apiUrl('/api/hardware/status'));
       const elapsed = Math.round(performance.now() - t0);
       setPingMs(elapsed);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
