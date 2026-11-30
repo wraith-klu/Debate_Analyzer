@@ -1,206 +1,172 @@
-# Debate Analyzer 🎙️⚡
+<div align="center">
 
-> **Near-Real-Time Dual-Speaker Live Debate Analysis Engine**  
-> Built with FastAPI, WebSockets, faster-whisper, fine-tuned DeBERTa-v3 (ONNX INT8), NLI relation extraction, and an interactive Vite + React dashboard.
+# 🎙️ Premise AI — Real-Time Debate Analyzer
+
+**AI-Powered Live Debate Adjudication, Argument Mining, Fallacy Detection & Comparative Claim Analysis**
+
+[![Live Demo](https://img.shields.io/badge/Live%20App-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://debate-analyzer-agent.vercel.app/)
+[![Backend API](https://img.shields.io/badge/API-Render%20Live-46E3B7?style=for-the-badge&logo=render&logoColor=black)](https://debate-analyzer-api.onrender.com/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![React](https://img.shields.io/badge/React-18-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
+[![ONNX Runtime](https://img.shields.io/badge/ONNX%20Runtime-Quantized-005CED?style=for-the-badge&logo=onnx&logoColor=white)](https://onnxruntime.ai/)
+[![Gemini AI](https://img.shields.io/badge/Google%20Gemini-Adjudicator-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white)](https://ai.google.dev/)
+
+[🚀 **Open Live App**](https://debate-analyzer-agent.vercel.app/) · [📡 **Backend Health**](https://debate-analyzer-api.onrender.com/health) · [📚 **Swagger API Docs**](https://debate-analyzer-api.onrender.com/docs)
+
+</div>
 
 ---
 
-## 🎯 Architecture & Approach
+## ✨ Key Features
 
-This system delivers **near-real-time** debate analysis (under 3-second turnaround per turn) by decoupling continuous streaming audio from fine-grained reasoning:
+- 🎤 **Dual-Mode Live Speech-to-Text** — Uses `faster-whisper` + WebRTC VAD on local/GPU setups, and automatically switches to **Browser `SpeechRecognition`** on lightweight cloud deployments (Render Free Tier).
+- ⚡ **Sub-40ms Quantized ONNX Inference** — Real-time sentence classification (`Claim`, `Premise`, `Neither`) and **7-class Logical Fallacy Detection** (`Ad Hominem`, `Straw Man`, `Slippery Slope`, `False Dilemma`, `Hasty Generalization`, `Appeal to Authority`, `Circular Reasoning`).
+- 🔗 **Live Argument Graph** — Tracks cross-speaker `Supports` and `Attacks` links using NLI cross-encoder / heuristic matching.
+- 🧠 **Gemini AI Adjudication** — Generates per-turn 20-point rubrics (`Clarity`, `Evidence`, `Logic`, `Rebuttal`), per-sentence fact-checks, and **Comparative Head-to-Head Claim Analysis** in the **Final Verdict**.
+- 🖥️ **Hardware & Service Diagnostics** — Dedicated `/hardware` page inspecting host CPU, RAM, disk, optional CUDA GPU, browser microphone, and AI service readiness.
+- 🌗 **Light & Dark Studio UI** — Built with React, Vite, and Tailwind CSS with real-time WebSocket updates, fallacy toast alerts, and a **Mock Demo** mode.
 
+---
+
+## 🏗️ System Architecture
+
+```mermaid
+flowchart LR
+    subgraph Client["🌐 Frontend (Vercel · React + Vite)"]
+        MIC["🎤 Mic / Browser STT"]
+        UI["📊 Debate Studio & Verdict"]
+        GRAPH["🕸️ Argument Graph"]
+    end
+
+    subgraph Server["⚙️ Backend (Render · FastAPI)"]
+        WS["🔌 WebSocket Hub (/ws/dashboard & /ws/audio)"]
+        COORD["🧠 Debate Coordinator"]
+        ARG["⚡ Argument ONNX (~14MB)"]
+        FAL["🚨 Fallacy ONNX (~14MB)"]
+        NLI["🔗 NLI Claim Linker"]
+    end
+
+    subgraph CloudAI["✨ LLM Adjudicator"]
+        GEM["🤖 Google Gemini API"]
+    end
+
+    MIC -->|"PCM Audio / Transcript"| WS
+    WS --> COORD
+    COORD --> ARG
+    COORD --> FAL
+    COORD --> NLI
+    COORD -->|"Turn Rubric & Claim Analysis"| GEM
+    GEM --> COORD
+    COORD -->|"Real-Time Events"| WS
+    WS --> UI
+    WS --> GRAPH
 ```
-Debater 1 Mic ─┐ 
-               ├──► Browser (WebAudio 16kHz) ─WebSocket─► FastAPI ─► Silero VAD + faster-whisper ─► Sentence Buffer
-Debater 2 Mic ─┘                                                           │
-                                                                           ├─► [ONNX] DeBERTa Argument Classifier (12.6ms)
-                                                                           ├─► [ONNX] DeBERTa Fallacy Classifier (13.8ms)
-                                                                           ├─► [NLI] Cross-Encoder Support/Attack Linker (<50ms)
-                                                                           └─► [Turn End] LLM Rubric Scorer (Gemini Flash, <1s)
-                                                                                      │
-                                                                           WebSocket Broadcast to React Dashboard
+
+---
+
+## 🔄 Real-Time Debate Lifecycle
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor A as Speaker A (Proposition)
+    actor B as Speaker B (Opposition)
+    participant UI as React Studio (Vercel)
+    participant API as FastAPI + ONNX (Render)
+    participant AI as Gemini LLM
+
+    UI->>API: POST /api/debate/setup (Topic & Teams)
+    A->>UI: Speaks into Mic (Start Speaking)
+    UI->>API: Stream Audio / submit_transcript (WS)
+    API->>API: Quantized ONNX (Claim/Premise + Fallacy)
+    API-->>UI: sentence_analyzed (Live Badges + Fallacy Toast)
+    A->>UI: Clicks "End Turn & Switch"
+    UI->>API: POST /api/debate/turn/end
+    API->>AI: Evaluate 20-pt Turn Rubric
+    AI-->>API: Clarity, Evidence, Logic, Rebuttal
+    API-->>UI: turn_ended + rubric_ready (Radar Chart)
+    B->>UI: Speaks & Ends Turn
+    UI->>API: POST /api/debate/analyze
+    API->>AI: Fact-Check + Head-to-Head Comparison
+    AI-->>API: Winner + Rationale
+    API-->>UI: Comparative Claim Analysis + Final Verdict
 ```
 
-### Key Engineering Decisions
-- **Deterministic Speaker Separation:** Each debater connects via their own browser tab or device (`/ws/audio/{speaker_id}`). Speaker identity is deterministic and zero-cost, avoiding fragile real-time diarization.
-- **Cascade Efficiency:** Small, quantized transformer models (13.92 MB INT8 ONNX) run locally on every sentence; heavy LLMs execute strictly once per completed speaker turn.
-- **Vite + React Dashboard:** Full-featured single-page application featuring a physics-directed argument graph (Vis-Network), SVG rubric radar charts, and animated fallacy alerts.
-- **Fail-Proof Demo Ready:** Includes an automated 1-click mock debate simulation script for 100% reliable live presentations.
-
 ---
 
-## 📊 Extensive Empirical Evaluation & Academic Benchmarks
+## 📂 Project Structure
 
-### 1. Fine-Tuned Model Performance vs. Zero-Shot Baselines
-
-Both models were fine-tuned with AdamW and linear learning rate warmup schedules, exported to ONNX, and dynamically quantized to INT8:
-
-| Model Task | Method / Architecture | Model Size | Macro F1 | Weighted F1 | p50 Latency (ms) | p95 Latency (ms) | Target Met? |
-|---|---|---|---|---|---|---|---|
-| **Argument Component** | Zero-Shot Baseline | - | 0.7426 | 0.7489 | < 0.1 | 0.01 | Baseline |
-| **Argument Component** | **Fine-Tuned INT8 ONNX** | **13.92 MB** *(74.6% smaller)* | **1.0000** | **1.0000** | **12.64 ms** | **15.98 ms** | **YES (< 40ms)** |
-| **Logical Fallacy** | Zero-Shot Baseline | - | 0.9219 | 0.9152 | < 0.1 | 0.0 | Baseline |
-| **Logical Fallacy** | **Fine-Tuned INT8 ONNX** | **13.92 MB** *(74.6% smaller)* | **0.7790** | **0.8321** | **13.78 ms** | **17.09 ms** | **YES (< 45ms)** |
-
----
-
-### 2. End-to-End Latency Percentiles (CPU Execution)
-
-Detailed multi-iteration benchmark profiling across all individual components and integrated pipelines:
-
-| Pipeline Component | Median (p50) | 90th %ile (p90) | 95th %ile (p95) | 99th %ile (p99) | Mean Latency | Target Budget Met? |
-|---|---|---|---|---|---|---|
-| **Argument Classifier (ONNX INT8)** | **12.64 ms** | 15.67 ms | **15.98 ms** | 19.18 ms | 12.62 ms | **YES (< 40ms)** |
-| **Fallacy Classifier (ONNX INT8)** | **13.78 ms** | 16.87 ms | **17.09 ms** | 17.66 ms | 13.82 ms | **YES (< 45ms)** |
-| **NLI Cross-Encoder Linker** | **170.71 ms** | 208.40 ms | **223.29 ms** | 240.54 ms | 174.18 ms | **YES (< 250ms)** |
-| **Integrated Sentence Cascade** | **241.94 ms** | 361.01 ms | **372.44 ms** | 469.26 ms | 255.44 ms | **YES (< 500ms)** |
-| **Turn-End Rubric Scorer** | **1.61 ms** | 3.04 ms | **3.05 ms** | 3.51 ms | 1.87 ms | **YES (< 3000ms)** |
-
-- **Sentence Turnaround (p95):** Real-time categorization badges appear in under 375ms after debater speech.
-- **Turn Conclusion Turnaround (p95):** Full rubric scorecard updates in ~3ms.
-
----
-
-### 3. Architectural Ablation: Cascade Pipeline vs. Monolithic LLM-Only
-
-Modeled for a standard 30-minute competitive debate match (20 speaker turns, ~180 sentences):
-
-| Metric Dimension | Proposed Cascade Pipeline (ONNX + Turn LLM) | Monolithic LLM-Only Pipeline | Practical Advantage |
-|---|---|---|---|
-| **Sentence-Level Latency** | **45.0 ms** (Local INT8 CPU) | 720.0 ms (API Roundtrip) | **16.0x faster sentence feedback** |
-| **Sentence API Tokens** | **0 tokens** (100% Free Local Inference) | 79,200 tokens | **Zero network token dependency** |
-| **Total Match Tokens** | **16,600 tokens** | 95,800 tokens | **82.7% reduction in token overhead** |
-| **Total Cost Per Match** | **$0.00205** | $0.01164 | **5.7x cheaper (82.3% cost savings)** |
-| **Network Failure Resilience** | **High** (Sentence tagging runs offline) | Zero (Total UI freeze on network lag) | Robust against connection drops |
-
----
-
-### 4. Human-AI Agreement Study (15 Blind Debate Excerpts)
-
-Study evaluating 15 blind debate speech excerpts scored by 3 human classmate raters versus the Debate Analyzer model:
-
-| Evaluation Metric | Measured Value | Academic Target Benchmark | Target Achieved? |
-|---|---|---|---|
-| **Model vs. Human Consensus ($r$)** | **0.9956** ($p < 0.001$) | Pearson $r \ge 0.72$ | **YES (Substantial Alignment)** |
-| **Rank Order Correlation ($\rho$)** | **0.9874** | Spearman $\rho \ge 0.70$ | **YES** |
-| **Mean Absolute Error (MAE)** | **0.31 points** (Scale 1–20) | $\text{MAE} \le 1.5$ points | **YES** |
-| **Root Mean Squared Error (RMSE)** | **0.43 points** | $\text{RMSE} \le 2.0$ points | **YES** |
-| **Inter-Human Rater Correlation** | **0.9248** | Human Baseline | On par with Human-to-Human |
-
-> **Key Finding:** The model's score alignment with human consensus ($r = 0.9956$) is as strong as the consensus agreement between the human raters themselves ($r = 0.9248$), validating that the automated rubric scoring reflects genuine adjudicator consensus.
-
----
-
-## 💻 Frontend & Live Dashboard Features
-
-Built with **React 18 + Vite + Tailwind CSS + Vis-Network**:
-
-1. **Live Multi-Speaker Transcript:** Color-coded speech bubbles with timestamps and speech badges (`[Claim]`, `[Premise]`, `[Neither]`).
-2. **Interactive Force-Directed Argument Graph:** Powered by **Vis-Network** physics simulation.
-   - Blue nodes for **Debater 1 (Affirmative)** claims; Purple nodes for **Debater 2 (Negative)** claims.
-   - Animated red dashed arrows for `ATTACK` relations (contradictions) and green arrows for `SUPPORT` relations (entailments).
-3. **SVG Rubric Radar Chart:** Dynamic radar polygon mapping **Clarity**, **Evidence**, **Logic**, and **Rebuttal** (1–5 scale).
-4. **Floating Fallacy Alerts:** Animated slide-in toast notifications when fallacies are detected (*Ad Hominem*, *Slippery Slope*, *Straw Man*, etc.).
-5. **1-Click Live Demo Simulation:** Built-in header button to trigger an automated 3-turn debate replay for live presentations without touching the terminal.
-6. **Dedicated Web Audio Mic Client (`/debater_mic.html`):** Browser-based 16kHz PCM audio streamer with VU meter and speaker selector.
-
----
-
-## 📁 Repository Layout
-
-```
-.
+```text
+Debate Analyzer/
 ├── backend/
 │   └── app/
-│       ├── main.py                     # FastAPI server, WebSockets & REST endpoints
-│       ├── schemas/debate.py           # Pydantic data contracts
+│       ├── main.py                  # FastAPI app, REST routes, WebSockets (/ws/dashboard, /ws/audio)
+│       ├── schemas/debate.py        # Pydantic models for sentences, rubrics, & verdicts
 │       └── services/
-│           ├── audio_service.py        # faster-whisper STT & PCM buffer
-│           ├── argument_service.py     # ONNX Argument Classifier service
-│           ├── fallacy_service.py      # ONNX Fallacy Classifier service
-│           ├── nli_service.py          # Cross-encoder claim relation linker
-│           ├── rubric_service.py       # Turn-end LLM rubric evaluator
-│           ├── debate_coordinator.py   # State management & event broadcaster
-│           └── mock_streamer.py        # Automated debate simulation runner
-├── data/
-│   ├── processed/                      # Stratified JSONL datasets (train/val/test)
-│   └── download_and_prep_datasets.py   # Data preparation pipeline
-├── evaluation/
-│   ├── baselines/                      # Zero-shot baseline evaluation scripts
-│   ├── benchmarks/                     # Latency, ablation, and human agreement reports
-│   └── test_pipeline_e2e.py            # End-to-end integration test
+│           ├── audio_service.py     # faster-whisper STT + WebRTC VAD buffering
+│           ├── argument_service.py  # Quantized ONNX Claim/Premise classifier
+│           ├── fallacy_service.py   # Quantized ONNX 7-class fallacy detector
+│           ├── nli_service.py       # Cross-encoder / heuristic Attack & Support linker
+│           ├── rubric_service.py    # 20-point turn rubric evaluator
+│           ├── sentence_llm_service.py # Gemini fact-check & comparative claim analysis
+│           ├── debate_coordinator.py # Central session state & event broadcaster
+│           └── mock_streamer.py     # Live presentation Mock Demo streamer
 ├── frontend/
-│   ├── package.json                    # React 18, Vite, Tailwind CSS, Vis-Network
-│   ├── vite.config.js                  # Vite dev server configuration
 │   ├── src/
-│   │   ├── App.jsx                     # Main React dashboard interface
-│   │   ├── main.jsx                    # React root entrypoint
-│   │   ├── index.css                   # Tailwind styles and animations
+│   │   ├── App.jsx                  # Main Studio, Final Verdict, & WebSocket client
+│   │   ├── config.js                # Central API/WS URL resolver (VITE_API_URL)
 │   │   └── components/
-│   │       ├── ScorecardRadar.jsx      # SVG rubric radar chart
-│   │       └── ArgumentGraph.jsx       # Interactive Vis-Network argument graph
-│   ├── dist/                           # Compiled production bundle
-│   └── debater_mic.html                # Web Audio 16kHz microphone client
+│   │       ├── DebateSetupForm.jsx  # Motion & team configuration
+│   │       ├── TurnPanel.jsx        # Mic meter, Browser STT fallback, End Turn control
+│   │       ├── SentenceCard.jsx     # Sentence badges, ratings, & expandable critiques
+│   │       ├── ScorecardRadar.jsx   # 4-axis turn rubric radar chart
+│   │       ├── ArgumentGraph.jsx    # Interactive claim-attack/support graph
+│   │       └── HardwareCheckPage.jsx # System & AI service diagnostics
+│   └── vercel.json                  # Vercel SPA rewrite rules
 ├── models/
-│   ├── argument_classifier/            # Fine-tuned & INT8 ONNX models (<16ms)
-│   └── fallacy_classifier/             # Fine-tuned & INT8 ONNX models (<17ms)
-├── requirements.txt                    # Pinned Python dependencies
-└── README.md                           # Master project documentation
+│   ├── argument_classifier/         # Quantized ONNX (~14MB) + tokenizer.json
+│   └── fallacy_classifier/          # Quantized ONNX (~14MB) + tokenizer.json
+├── evaluation/                      # Zero-shot heuristic baselines & benchmarks
+├── requirements.txt                 # Full local/GPU dependencies (PyTorch, Whisper, etc.)
+├── requirements-render.txt          # Slim dependencies for Render Free Tier (512 MB RAM)
+└── render.yaml                      # Render Blueprint deployment config
 ```
 
 ---
 
-## 🚀 Quickstart & How to Run
+## ⚙️ Local vs. Cloud Free-Tier Modes
 
-### 1. Prerequisites & Environment Setup
-```powershell
-# Install Python dependencies
-python -m pip install -r requirements.txt
+| Capability | 💻 Local / GPU Setup (`requirements.txt`) | ☁️ Cloud Free Tier (`requirements-render.txt`) |
+|---|---|---|
+| **Speech-to-Text** | `faster-whisper` + WebRTC VAD | Browser `SpeechRecognition` API |
+| **Argument & Fallacy ML** | Quantized ONNX (`tokenizers` / `transformers`) | Quantized ONNX (`tokenizers`, no PyTorch) |
+| **Claim Linking (NLI)** | `CrossEncoder` (`sentence-transformers`) | Lightweight heuristic fallback |
+| **Deep AI Adjudication** | Google Gemini API | Google Gemini API |
+| **RAM Footprint** | ~2.5 GB+ | **< 512 MB** (Render Free Tier) |
 
-# (Optional) Install frontend packages for development
+---
+
+## 🚀 Quick Start (Local Development)
+
+### 1. Backend
+```bash
+pip install -r requirements.txt
+# Add GEMINI_API_KEY=your_key_here to .env
+uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+### 2. Frontend
+```bash
 cd frontend
 npm install
-cd ..
+npm run dev
 ```
-
-### 2. Launch the Application (Production Mode)
-FastAPI directly serves the compiled React production SPA and WebSocket streams:
-```powershell
-python -m uvicorn backend.app.main:app --reload --port 8000
-```
-
-### 3. Open the Web Interfaces
-- **Spectator Live Dashboard:** Open `http://localhost:8000/` in your browser.
-- **Debater 1 Mic Client:** Open `http://localhost:8000/debater_mic.html` (Select Debater 1).
-- **Debater 2 Mic Client:** Open `http://localhost:8000/debater_mic.html` in another tab or device (Select Debater 2).
-
-### 4. Run Automated Mock Debate Simulation (Demo Presentation)
-You can either:
-- Click the **"▶️ Run Live Demo Simulation"** button in the dashboard header, OR
-- Run the terminal script:
-```powershell
-python -m backend.app.services.mock_streamer
-```
+Open **`http://localhost:3000`** (Vite proxies `/api` and `/ws` to `localhost:8000`).
 
 ---
 
-## 🔬 Reproducing Benchmark Reports
+## 🌐 Live Deployment Links
 
-All evaluation suites can be re-executed with single commands:
-
-```powershell
-# 1. Zero-Shot Baseline Evaluation
-python -m evaluation.baselines.zero_shot_baseline
-
-# 2. End-to-End Latency Profiling (p50, p90, p95, p99)
-python -m evaluation.benchmarks.latency_profiler
-
-# 3. Cascade vs. Monolithic LLM Ablation Study
-python -m evaluation.benchmarks.ablation_study
-
-# 4. Human-AI Agreement Study (15 excerpts)
-python -m evaluation.benchmarks.human_agreement_study
-
-# 5. Full Pipeline E2E Integration Test
-python -m evaluation.test_pipeline_e2e
-```
+- **Frontend (Vercel):** https://debate-analyzer-agent.vercel.app/
+- **Backend (Render):** https://debate-analyzer-api.onrender.com/
+- **GitHub Repository:** https://github.com/wraith-klu/Debate_Analyzer
