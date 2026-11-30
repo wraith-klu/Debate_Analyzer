@@ -462,6 +462,72 @@ export default function App() {
             ))}
           </div>
 
+          {/* Comparative Claim Analysis in Final Verdict */}
+          {fullAnalysis ? (
+            <div className="bg-gradient-to-br from-indigo-50/90 via-white to-white dark:from-indigo-950/40 dark:via-slate-900/90 dark:to-slate-900/90 border border-indigo-200 dark:border-indigo-500/30 rounded-2xl p-6 space-y-4 shadow-sm dark:shadow-xl">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-white/10 pb-3">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                  <IconSparkles className="w-4 h-4" />
+                  Comparative Claim Analysis
+                </div>
+                <span className="px-3 py-1 rounded-full bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
+                  Verdict: {fullAnalysis.winner}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs leading-relaxed">
+                <div className="bg-sky-50/80 dark:bg-sky-950/20 border border-sky-200 dark:border-sky-500/20 rounded-xl p-4">
+                  <div className="font-bold text-sky-800 dark:text-sky-300 mb-1.5">
+                    {teamA.name} ({teamA.speaker})
+                  </div>
+                  <p className="text-slate-700 dark:text-slate-300">{fullAnalysis.team_a_analysis}</p>
+                </div>
+                <div className="bg-rose-50/80 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-500/20 rounded-xl p-4">
+                  <div className="font-bold text-rose-800 dark:text-rose-300 mb-1.5">
+                    {teamB.name} ({teamB.speaker})
+                  </div>
+                  <p className="text-slate-700 dark:text-slate-300">{fullAnalysis.team_b_analysis}</p>
+                </div>
+              </div>
+
+              <div className="bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-white/10 rounded-xl p-4 text-xs leading-relaxed">
+                <div className="font-bold text-indigo-700 dark:text-indigo-300 mb-1">Head-to-Head Comparison</div>
+                <p className="text-slate-700 dark:text-slate-300">{fullAnalysis.head_to_head_comparison}</p>
+                {fullAnalysis.verdict_reason && (
+                  <p className="text-emerald-700 dark:text-emerald-300/90 mt-2 font-medium">
+                    Rationale: {fullAnalysis.verdict_reason}
+                  </p>
+                )}
+              </div>
+            </div>
+          ) : bothSpoken && (
+            <div className="bg-white/90 dark:bg-slate-900/60 border border-slate-200 dark:border-white/10 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+              <div>
+                <div className="text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                  Comparative Claim Analysis
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
+                  {isAnalyzing
+                    ? 'Running Gemini comparative claim analysis & sentence fact-checks — please wait a moment...'
+                    : 'Run AI Analysis to generate the head-to-head claim comparison and detailed rationale.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleRunAnalysis}
+                disabled={isAnalyzing}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-60 text-white text-xs font-bold shadow-md transition-all"
+              >
+                {isAnalyzing ? (
+                  <span className="w-3.5 h-3.5 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                ) : (
+                  <IconSparkles className="w-4 h-4" />
+                )}
+                {isAnalyzing ? 'Analyzing...' : 'Run AI Analysis'}
+              </button>
+            </div>
+          )}
+
           <div className="bg-white/90 dark:bg-slate-900/60 border border-slate-200 dark:border-white/10 rounded-2xl p-6 shadow-sm dark:shadow-none">
             <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider mb-4">
               Sentence-by-Sentence Audit ({sentences.length})
