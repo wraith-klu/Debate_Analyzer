@@ -6,7 +6,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { IconMic, IconCheck } from './Icons';
 import { apiUrl, getWsUrl } from '../config';
 
-export default function TurnPanel({ currentSpeaker, teamA, teamB, wsRef, talkTime }) {
+export default function TurnPanel({ currentSpeaker, teamA, teamB, wsRef, talkTime, onEndTurn, isEndingTurn = false }) {
   const [micActive, setMicActive] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
   const [micStream, setMicStream] = useState(null);
@@ -177,9 +177,12 @@ export default function TurnPanel({ currentSpeaker, teamA, teamB, wsRef, talkTim
     setWsAudio(null);
   };
 
-  const handleEndTurn = () => {
+  const handleEndTurn = async () => {
+    if (isEndingTurn) return;
     stopMic();
-    if (wsRef?.current?.readyState === WebSocket.OPEN) {
+    if (onEndTurn) {
+      await onEndTurn(currentSpeaker);
+    } else if (wsRef?.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ action: 'end_turn', speaker_id: currentSpeaker }));
     }
   };
@@ -305,10 +308,20 @@ export default function TurnPanel({ currentSpeaker, teamA, teamB, wsRef, talkTim
         <button
           type="button"
           onClick={handleEndTurn}
-          className="flex-1 bg-white/90 hover:bg-white dark:bg-white/5 dark:hover:bg-white/10 border border-slate-300 dark:border-white/10 text-slate-800 dark:text-slate-100 font-semibold py-3 rounded-xl transition-all text-sm flex items-center justify-center gap-2"
+          disabled={isEndingTurn}
+          className="flex-1 bg-white/90 hover:bg-white disabled:opacity-60 disabled:cursor-not-allowed dark:bg-white/5 dark:hover:bg-white/10 border border-slate-300 dark:border-white/10 text-slate-800 dark:text-slate-100 font-semibold py-3 rounded-xl transition-all text-sm flex items-center justify-center gap-2"
         >
-          <IconCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-          End Turn & Switch
+          {isEndingTurn ? (
+            <>
+              <span className="w-4 h-4 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
+              Scoring Turn...
+            </>
+          ) : (
+            <>
+              <IconCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              End Turn & Switch
+            </>
+          )}
         </button>
       </div>
     </div>

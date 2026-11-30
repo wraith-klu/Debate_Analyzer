@@ -38,6 +38,7 @@ export default function App() {
   const [isSimulating, setIsSimulating] = useState(false);
   const [fullAnalysis, setFullAnalysis] = useState(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isEndingTurn, setIsEndingTurn] = useState(false);
   const [expandAllCards, setExpandAllCards] = useState(false);
 
   const wsRef = useRef(null);
@@ -90,6 +91,22 @@ export default function App() {
     transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [sentences]);
 
+  const applyTurnSummary = (summary) => {
+    if (!summary) return;
+    setTurnHistory((prev) => {
+      if (summary.turn_id && prev.some((t) => t.turn_id === summary.turn_id)) {
+        return prev;
+      }
+      setTalkTime((tPrev) => ({
+        ...tPrev,
+        [summary.speaker_id]: (tPrev[summary.speaker_id] || 0) + (summary.duration_seconds || 0),
+      }));
+      return [...prev, summary];
+    });
+    setCurrentSpeaker(summary.speaker_id === 'debater_1' ? 'debater_2' : 'debater_1');
+    if (summary.evaluation) setLatestRubric(summary.evaluation);
+  };
+
   const handleMessage = (msg) => {
     if (msg.type === 'debate_state_sync') {
       const p = msg.payload;
@@ -138,13 +155,8 @@ export default function App() {
         }, 6000);
       }
     } else if (msg.type === 'turn_ended') {
-      const summary = msg.payload;
-      setTurnHistory((prev) => [...prev, summary]);
-      setCurrentSpeaker(summary.speaker_id === 'debater_1' ? 'debater_2' : 'debater_1');
-      setTalkTime((prev) => ({
-        ...prev,
-        [summary.speaker_id]: (prev[summary.speaker_id] || 0) + (summary.duration_seconds || 0),
-      }));
+      applyTurnSummary(msg.payload);
+      setIsEndingTurn(false);
     } else if (msg.type === 'rubric_ready') {
       setLatestRubric(msg.payload);
     } else if (msg.type === 'analysis_ready') {
@@ -173,6 +185,28 @@ export default function App() {
     setExpandAllCards(false);
     setToastAlerts([]);
     setPhase('debating');
+  };
+
+  const handleEndTurn = async (speakerId) => {
+    if (isEndingTurn) return;
+    setIsEndingTurn(true);
+    try {
+      const res = await fetch(
+        apiUrl(`/api/debate/turn/end?speaker_id=${encodeURIComponent(speakerId)}`),
+        { method: 'POST' }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (data.summary) applyTurnSummary(data.summary);
+      }
+    } catch (e) {
+      console.error('End turn failed:', e);
+      if (wsRef?.current?.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify({ action: 'end_turn', speaker_id: speakerId }));
+      }
+    } finally {
+      setIsEndingTurn(false);
+    }
   };
 
   const handleRunAnalysis = async () => {
@@ -544,7 +578,26 @@ export default function App() {
             teamB={teamB}
             wsRef={wsRef}
             talkTime={talkTime}
+            onEndTurn={handleEndTurn}
+            isEndingTurn={isEndingTurn}
           />
+
+          {/* Background Task Status Banner */}
+          {(isEndingTurn || isAnalyzing || isSimulating) && (
+            <div className="animate-fade-up flex items-center gap-3 px-4 py-3 rounded-xl bg-indigo-50/95 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-500/35 text-xs text-indigo-800 dark:text-indigo-200 shadow-sm">
+              <span className="w-4 h-4 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin flex-shrink-0" />
+              <div className="flex-1">
+                <span className="font-bold">Background Task Running: </span>
+                <span>
+                  {isEndingTurn
+                    ? 'Evaluating turn rubric with AI & switching speaker — please wait a moment...'
+                    : isAnalyzing
+                      ? 'Running Gemini comparative claim analysis & sentence fact-checks — please wait a moment...'
+                      : 'Streaming mock debate & classifying sentences — please wait a moment...'}
+                </span>
+              </div>
+            </div>
+          )}
 
           {/* Both-Speakers Progress & Run Analysis CTA */}
           <div className="bg-white/90 dark:bg-slate-900/70 backdrop-blur-xl border border-slate-200 dark:border-white/10 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm dark:shadow-none">
