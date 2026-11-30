@@ -90,6 +90,17 @@ manager = ConnectionManager()
 coordinator.set_broadcast_callback(manager.broadcast)
 
 
+@app.api_route("/", methods=["GET", "HEAD"])
+def root():
+    return {
+        "status": "running",
+        "service": "Debate Analyzer AI Backend",
+        "message": "Backend is running successfully!",
+        "docs": "/docs",
+        "health": "/health",
+    }
+
+
 @app.get("/health")
 def healthcheck():
     return {
