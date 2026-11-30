@@ -18,6 +18,7 @@ export default function TurnPanel({ currentSpeaker, teamA, teamB, wsRef, talkTim
   const recognitionRef = useRef(null);
   const micActiveRef = useRef(false);
   const currentSpeakerRef = useRef(currentSpeaker);
+  const interimTextRef = useRef('');
 
   useEffect(() => {
     currentSpeakerRef.current = currentSpeaker;
@@ -100,6 +101,7 @@ export default function TurnPanel({ currentSpeaker, teamA, teamB, wsRef, talkTim
             const transcript = event.results[i][0]?.transcript?.trim();
             if (!transcript) continue;
             if (event.results[i].isFinal) {
+              interimTextRef.current = '';
               setInterimText('');
               if (wsRef?.current?.readyState === WebSocket.OPEN) {
                 wsRef.current.send(
@@ -114,7 +116,11 @@ export default function TurnPanel({ currentSpeaker, teamA, teamB, wsRef, talkTim
               interim += transcript + ' ';
             }
           }
-          if (interim) setInterimText(interim.trim());
+          const trimmed = interim.trim();
+          if (trimmed) {
+            interimTextRef.current = trimmed;
+            setInterimText(trimmed);
+          }
         };
 
         recognition.onerror = (ev) => {
@@ -142,7 +148,19 @@ export default function TurnPanel({ currentSpeaker, teamA, teamB, wsRef, talkTim
   const stopMic = () => {
     micActiveRef.current = false;
     if (recognitionRef.current) {
+      const pending = interimTextRef.current.trim();
+      interimTextRef.current = '';
+      if (pending && wsRef?.current?.readyState === WebSocket.OPEN) {
+        wsRef.current.send(
+          JSON.stringify({
+            action: 'submit_transcript',
+            speaker_id: currentSpeakerRef.current,
+            text: pending,
+          })
+        );
+      }
       try {
+        recognitionRef.current.onresult = null;
         recognitionRef.current.onend = null;
         recognitionRef.current.stop();
       } catch (_) {}
