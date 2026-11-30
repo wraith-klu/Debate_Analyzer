@@ -292,6 +292,11 @@ async def dashboard_websocket(websocket: WebSocket):
             action = data.get("action")
             if action == "end_turn":
                 await coordinator.end_turn(data.get("speaker_id"))
+            elif action == "submit_transcript":
+                text = (data.get("text") or "").strip()
+                speaker_id = data.get("speaker_id") or coordinator.current_speaker
+                if text:
+                    await coordinator.process_sentence(speaker_id, text, 0.0, 0.0)
             elif action == "reset":
                 coordinator.reset_debate()
                 await manager.broadcast({"type": "debate_state_sync", "payload": coordinator.get_state()})

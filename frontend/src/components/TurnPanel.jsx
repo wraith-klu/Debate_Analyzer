@@ -4,15 +4,39 @@
  */
 import React, { useState, useEffect, useRef } from 'react';
 import { IconMic, IconCheck } from './Icons';
-import { getWsUrl } from '../config';
+import { apiUrl, getWsUrl } from '../config';
 
 export default function TurnPanel({ currentSpeaker, teamA, teamB, wsRef, talkTime }) {
   const [micActive, setMicActive] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
   const [micStream, setMicStream] = useState(null);
   const [wsAudio, setWsAudio] = useState(null);
+  const [interimText, setInterimText] = useState('');
+  const [serverWhisperAvailable, setServerWhisperAvailable] = useState(false);
   const processorRef = useRef(null);
   const contextRef = useRef(null);
+  const recognitionRef = useRef(null);
+  const micActiveRef = useRef(false);
+  const currentSpeakerRef = useRef(currentSpeaker);
+
+  useEffect(() => {
+    currentSpeakerRef.current = currentSpeaker;
+  }, [currentSpeaker]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(apiUrl('/api/hardware/status'))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.ai_services) {
+          setServerWhisperAvailable(Boolean(data.ai_services.whisper_asr));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const isTeamA = currentSpeaker === 'debater_1';
   const activeTeam = isTeamA ? teamA : teamB;
@@ -59,13 +83,72 @@ export default function TurnPanel({ currentSpeaker, teamA, teamB, wsRef, talkTim
       contextRef.current = ctx;
       setMicStream(stream);
       setWsAudio(audioWs);
+      micActiveRef.current = true;
       setMicActive(true);
+
+      // Browser SpeechRecognition fallback when server faster-whisper is unavailable (e.g. Render Free Tier)
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!serverWhisperAvailable && SpeechRec) {
+        const recognition = new SpeechRec();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = 'en-US';
+
+        recognition.onresult = (event) => {
+          let interim = '';
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const transcript = event.results[i][0]?.transcript?.trim();
+            if (!transcript) continue;
+            if (event.results[i].isFinal) {
+              setInterimText('');
+              if (wsRef?.current?.readyState === WebSocket.OPEN) {
+                wsRef.current.send(
+                  JSON.stringify({
+                    action: 'submit_transcript',
+                    speaker_id: currentSpeakerRef.current,
+                    text: transcript,
+                  })
+                );
+              }
+            } else {
+              interim += transcript + ' ';
+            }
+          }
+          if (interim) setInterimText(interim.trim());
+        };
+
+        recognition.onerror = (ev) => {
+          if (ev.error !== 'no-speech' && ev.error !== 'aborted') {
+            console.warn('Browser speech recognition error:', ev.error);
+          }
+        };
+
+        recognition.onend = () => {
+          if (micActiveRef.current) {
+            try {
+              recognition.start();
+            } catch (_) {}
+          }
+        };
+
+        recognition.start();
+        recognitionRef.current = recognition;
+      }
     } catch (err) {
       alert('Microphone access denied or unavailable: ' + err.message);
     }
   };
 
   const stopMic = () => {
+    micActiveRef.current = false;
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.onend = null;
+        recognitionRef.current.stop();
+      } catch (_) {}
+      recognitionRef.current = null;
+    }
+    setInterimText('');
     if (processorRef.current) processorRef.current.disconnect();
     if (contextRef.current) contextRef.current.close();
     if (micStream) micStream.getTracks().forEach((t) => t.stop());
@@ -168,6 +251,11 @@ export default function TurnPanel({ currentSpeaker, teamA, teamB, wsRef, talkTim
               style={{ width: `${Math.max(3, micLevel)}%` }}
             />
           </div>
+          {interimText && (
+            <p className="mt-2 text-xs text-slate-600 dark:text-slate-300 italic truncate">
+              &ldquo;{interimText}&rdquo;
+            </p>
+          )}
         </div>
       )}
 
